@@ -44,17 +44,28 @@ jobs:
         run: |
           set -e
           NEW_BRANCH="${{ inputs.target_version }}_oneplus13_coloros16"
-          RES_SHA="876baac4118a6a39625a0a03c4ff5b350035ca76"
+          RES_SHA="2f12f8b7578b37bbf71b103efc620acbb8835dbb"
           git checkout -b "$NEW_BRANCH"
           if ! git merge --no-edit -m "Merge android15-6.6-lts (6.6.165 + Android security) into $NEW_BRANCH" ack/android15-6.6-lts; then
             echo "::warning::Conflicts in ACK LTS merge; applying resolutions"
+            CONFLICTS=$(git diff --name-only --diff-filter=U | sort | tr '\n' ' ')
+            echo "Conflicts: $CONFLICTS"
+            [ "$CONFLICTS" = "include/trace/hooks/mm.h kernel/sched/core.c " ] || { echo "Unexpected conflicts in LTS merge"; exit 1; }
             mkdir -p include/trace/hooks kernel/sched
             curl -fsSL "https://raw.githubusercontent.com/AHMETBAYIR/actions_oplus_sm8750/$RES_SHA/resolutions/6.6.166/include/trace/hooks/mm.h" -o include/trace/hooks/mm.h
             curl -fsSL "https://raw.githubusercontent.com/AHMETBAYIR/actions_oplus_sm8750/$RES_SHA/resolutions/6.6.166/kernel/sched/core.c" -o kernel/sched/core.c
             git add include/trace/hooks/mm.h kernel/sched/core.c
             git commit --no-edit
           fi
-          git merge --no-edit -m "Merge android15-6.6 (latest Android fixes) into $NEW_BRANCH" ack/android15-6.6
+          if ! git merge --no-edit -m "Merge android15-6.6 (latest Android fixes) into $NEW_BRANCH" ack/android15-6.6; then
+            echo "::warning::Conflicts in ACK android15-6.6 merge; applying resolution"
+            CONFLICTS=$(git diff --name-only --diff-filter=U | sort | tr '\n' ' ')
+            echo "Conflicts: $CONFLICTS"
+            [ "$CONFLICTS" = "mm/madvise.c " ] || { echo "Unexpected conflicts in android15-6.6 merge"; exit 1; }
+            curl -fsSL "https://raw.githubusercontent.com/AHMETBAYIR/actions_oplus_sm8750/$RES_SHA/resolutions/6.6.166/mm/madvise.c" -o mm/madvise.c
+            git add mm/madvise.c
+            git commit --no-edit
+          fi
           git merge --no-edit -m "Merge upstream stable v${{ inputs.target_version }} into $NEW_BRANCH" "v${{ inputs.target_version }}"
           echo "=== Makefile version ==="
           head -5 Makefile
