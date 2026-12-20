@@ -44,8 +44,16 @@ jobs:
         run: |
           set -e
           NEW_BRANCH="${{ inputs.target_version }}_oneplus13_coloros16"
+          RES_SHA="876baac4118a6a39625a0a03c4ff5b350035ca76"
           git checkout -b "$NEW_BRANCH"
-          git merge --no-edit -m "Merge android15-6.6-lts (6.6.165 + Android security) into $NEW_BRANCH" ack/android15-6.6-lts
+          if ! git merge --no-edit -m "Merge android15-6.6-lts (6.6.165 + Android security) into $NEW_BRANCH" ack/android15-6.6-lts; then
+            echo "::warning::Conflicts in ACK LTS merge; applying resolutions"
+            mkdir -p include/trace/hooks kernel/sched
+            curl -fsSL "https://raw.githubusercontent.com/AHMETBAYIR/actions_oplus_sm8750/$RES_SHA/resolutions/6.6.166/include/trace/hooks/mm.h" -o include/trace/hooks/mm.h
+            curl -fsSL "https://raw.githubusercontent.com/AHMETBAYIR/actions_oplus_sm8750/$RES_SHA/resolutions/6.6.166/kernel/sched/core.c" -o kernel/sched/core.c
+            git add include/trace/hooks/mm.h kernel/sched/core.c
+            git commit --no-edit
+          fi
           git merge --no-edit -m "Merge android15-6.6 (latest Android fixes) into $NEW_BRANCH" ack/android15-6.6
           git merge --no-edit -m "Merge upstream stable v${{ inputs.target_version }} into $NEW_BRANCH" "v${{ inputs.target_version }}"
           echo "=== Makefile version ==="
