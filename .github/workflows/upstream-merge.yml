@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       target_version:
-        description: 'Stable version to merge (e.g. 6.6.166)'
+        description: 'Target GKI version to merge (e.g. 6.6.165)'
         required: true
-        default: '6.6.166'
+        default: '6.6.165'
       base_branch:
         description: 'Base branch to merge into'
         required: true
@@ -32,41 +32,43 @@ jobs:
           git config user.name "upstream-merge-bot"
           git config user.email "bot@users.noreply.github.com"
 
-      - name: Fetch upstream ACK and stable
+      - name: Fetch upstream ACK branches
         run: |
           set -e
           git remote add ack https://android.googlesource.com/kernel/common
           git fetch --no-tags ack android15-6.6-lts:refs/remotes/ack/android15-6.6-lts
           git fetch --no-tags ack android15-6.6:refs/remotes/ack/android15-6.6
-          git fetch --no-tags https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git "refs/tags/v${{ inputs.target_version }}:refs/tags/v${{ inputs.target_version }}"
 
-      - name: Merge upstream
+      - name: Merge upstream ACK LTS + android15-6.6
         run: |
           set -e
           NEW_BRANCH="${{ inputs.target_version }}_oneplus13_coloros16"
-          RES_SHA="2f12f8b7578b37bbf71b103efc620acbb8835dbb"
+          RES_SHA="44a2cfe4bfddbaa8db1c80c9afa4708ff105a64f"
+          RAW="https://raw.githubusercontent.com/AHMETBAYIR/actions_oplus_sm8750/$RES_SHA/resolutions/6.6.165"
           git checkout -b "$NEW_BRANCH"
-          if ! git merge --no-edit -m "Merge android15-6.6-lts (6.6.165 + Android security) into $NEW_BRANCH" ack/android15-6.6-lts; then
+
+          if ! git merge --no-edit -m "Merge android15-6.6-lts (v6.6.165 + Android security) into $NEW_BRANCH" ack/android15-6.6-lts; then
             echo "::warning::Conflicts in ACK LTS merge; applying resolutions"
             CONFLICTS=$(git diff --name-only --diff-filter=U | sort | tr '\n' ' ')
             echo "Conflicts: $CONFLICTS"
             [ "$CONFLICTS" = "include/trace/hooks/mm.h kernel/sched/core.c " ] || { echo "Unexpected conflicts in LTS merge"; exit 1; }
             mkdir -p include/trace/hooks kernel/sched
-            curl -fsSL "https://raw.githubusercontent.com/AHMETBAYIR/actions_oplus_sm8750/$RES_SHA/resolutions/6.6.166/include/trace/hooks/mm.h" -o include/trace/hooks/mm.h
-            curl -fsSL "https://raw.githubusercontent.com/AHMETBAYIR/actions_oplus_sm8750/$RES_SHA/resolutions/6.6.166/kernel/sched/core.c" -o kernel/sched/core.c
+            curl -fsSL "$RAW/include/trace/hooks/mm.h" -o include/trace/hooks/mm.h
+            curl -fsSL "$RAW/kernel/sched/core.c" -o kernel/sched/core.c
             git add include/trace/hooks/mm.h kernel/sched/core.c
             git commit --no-edit
           fi
-          if ! git merge --no-edit -m "Merge android15-6.6 (latest Android fixes) into $NEW_BRANCH" ack/android15-6.6; then
+
+          if ! git merge --no-edit -m "Merge android15-6.6 (latest Android fixes through Dec 18) into $NEW_BRANCH" ack/android15-6.6; then
             echo "::warning::Conflicts in ACK android15-6.6 merge; applying resolution"
             CONFLICTS=$(git diff --name-only --diff-filter=U | sort | tr '\n' ' ')
             echo "Conflicts: $CONFLICTS"
             [ "$CONFLICTS" = "mm/madvise.c " ] || { echo "Unexpected conflicts in android15-6.6 merge"; exit 1; }
-            curl -fsSL "https://raw.githubusercontent.com/AHMETBAYIR/actions_oplus_sm8750/$RES_SHA/resolutions/6.6.166/mm/madvise.c" -o mm/madvise.c
+            curl -fsSL "$RAW/mm/madvise.c" -o mm/madvise.c
             git add mm/madvise.c
             git commit --no-edit
           fi
-          git merge --no-edit -m "Merge upstream stable v${{ inputs.target_version }} into $NEW_BRANCH" "v${{ inputs.target_version }}"
+
           echo "=== Makefile version ==="
           head -5 Makefile
           echo "=== log ==="
