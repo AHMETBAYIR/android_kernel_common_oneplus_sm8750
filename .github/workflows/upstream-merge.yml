@@ -1,0 +1,63 @@
+name: Upstream Merge
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_version:
+        description: 'Stable version to merge (e.g. 6.6.166)'
+        required: true
+        default: '6.6.166'
+      base_branch:
+        description: 'Base branch to merge into'
+        required: true
+        default: '6.6.144_oneplus13_coloros16'
+
+permissions:
+  contents: write
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout base branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base_branch }}
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure git
+        run: |
+          git config user.name "upstream-merge-bot"
+          git config user.email "bot@users.noreply.github.com"
+
+      - name: Fetch upstream ACK and stable
+        run: |
+          set -e
+          git remote add ack https://android.googlesource.com/kernel/common
+          git fetch --no-tags ack android15-6.6-lts:refs/remotes/ack/android15-6.6-lts
+          git fetch --no-tags ack android15-6.6:refs/remotes/ack/android15-6.6
+          git fetch --no-tags https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git "refs/tags/v${{ inputs.target_version }}:refs/tags/v${{ inputs.target_version }}"
+
+      - name: Merge upstream
+        run: |
+          set -e
+          NEW_BRANCH="${{ inputs.target_version }}_oneplus13_coloros16"
+          git checkout -b "$NEW_BRANCH"
+          git merge --no-edit -m "Merge android15-6.6-lts (6.6.165 + Android security) into $NEW_BRANCH" ack/android15-6.6-lts
+          git merge --no-edit -m "Merge android15-6.6 (latest Android fixes) into $NEW_BRANCH" ack/android15-6.6
+          git merge --no-edit -m "Merge upstream stable v${{ inputs.target_version }} into $NEW_BRANCH" "v${{ inputs.target_version }}"
+          echo "=== Makefile version ==="
+          head -5 Makefile
+          echo "=== log ==="
+          git log --oneline -5
+          git push origin "HEAD:refs/heads/$NEW_BRANCH"
+
+      - name: Show failure details
+        if: failure()
+        run: |
+          echo "=== status ==="
+          git status --short | head -200 || true
+          echo "=== unmerged ==="
+          git diff --name-only --diff-filter=U | head -200 || true
